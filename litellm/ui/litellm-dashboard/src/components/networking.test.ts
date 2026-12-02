@@ -279,7 +279,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/providers/fields", data: [] },
     ]);
 
@@ -305,7 +305,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/model_hub/info", data: {} },
     ]);
 
@@ -328,7 +328,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/model_hub", data: [] },
     ]);
 
@@ -351,7 +351,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/agent_hub", data: [] },
     ]);
 
@@ -372,7 +372,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/mcp_hub", data: [] },
     ]);
 
@@ -393,7 +393,7 @@ describe("UI config and public endpoints", () => {
     };
 
     const mockFetch = setupMockFetch([
-      { url: "/litellm/.well-known/litellm-ui-config", data: uiConfig },
+      { url: "/.well-known/litellm-ui-config", data: uiConfig },
       { url: "/public/providers/fields", data: [] },
     ]);
 
@@ -415,14 +415,14 @@ describe("UI config and public endpoints", () => {
       proxy_base_url: "https://example.com",
     };
 
-    const mockFetch = setupMockFetch([{ url: "/litellm/.well-known/litellm-ui-config", data: uiConfig }]);
+    const mockFetch = setupMockFetch([{ url: "/.well-known/litellm-ui-config", data: uiConfig }]);
 
     const result = await Networking.getUiConfig();
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(result).toEqual(uiConfig);
     const configCall = mockFetch.mock.calls.find((call) =>
-      (call[0] as string).includes("/litellm/.well-known/litellm-ui-config"),
+      (call[0] as string).endsWith("/.well-known/litellm-ui-config"),
     );
     expect(configCall).toBeDefined();
   });
@@ -433,7 +433,7 @@ describe("UI config and public endpoints", () => {
       proxy_base_url: "https://example.com",
     };
 
-    setupMockFetch([{ url: "/litellm/.well-known/litellm-ui-config", data: uiConfig }]);
+    setupMockFetch([{ url: "/.well-known/litellm-ui-config", data: uiConfig }]);
 
     await Networking.getUiConfig();
 
@@ -447,7 +447,7 @@ describe("UI config and public endpoints", () => {
       proxy_base_url: "https://backend.example.com",
       gateway_base_url: "https://gateway.example.com",
     };
-    const mockFetch = setupMockFetch([{ url: "/litellm/.well-known/litellm-ui-config", data: uiConfig }]);
+    const mockFetch = setupMockFetch([{ url: "/.well-known/litellm-ui-config", data: uiConfig }]);
 
     await Networking.getUiConfig();
     expect(await Networking.testModelGroupConnection("token", "chat-model", "chat")).toEqual({ status: "success" });
@@ -465,7 +465,7 @@ describe("UI config and public endpoints", () => {
       server_root_path: "",
       proxy_base_url: "https://backend.example.com",
     };
-    const mockFetch = setupMockFetch([{ url: "/litellm/.well-known/litellm-ui-config", data: uiConfig }]);
+    const mockFetch = setupMockFetch([{ url: "/.well-known/litellm-ui-config", data: uiConfig }]);
 
     await Networking.getUiConfig();
     expect(await Networking.testModelGroupConnection("token", "embedding-model", "embedding")).toEqual({
@@ -1174,6 +1174,55 @@ describe("getUiConfig runtime backend discovery", () => {
     await networking.getUiConfig();
     return { networking, mockFetch };
   };
+
+  it.each([
+    ["https://backend.example.com", "/services/llm"],
+    ["https://backend.example.com/api-prefix", "/services/llm"],
+    ["https://backend.example.com", "/services/llm/"],
+  ])("loads static configuration from backend %s under normalized UI prefix %s", async (backendBase, uiPrefix) => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ backend_url: backendBase }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ...discoveryConfig(), server_root_path: "/services/llm" }),
+      } as Response);
+    vi.stubGlobal("fetch", mockFetch);
+    const networking = await loadFreshNetworking();
+    const { setServerRootPath } = await import("@/lib/serverRootPath");
+    setServerRootPath(uiPrefix);
+    networking.switchToWorkerUrl("https://worker.example.com/worker-mount");
+
+    await networking.getUiConfig();
+
+    expect(mockFetch).toHaveBeenNthCalledWith(1, "/services/llm/ui/litellm-runtime-config.json", {
+      cache: "no-store",
+    });
+    expect(mockFetch.mock.calls[1][0]).toBe(`${backendBase}/litellm/.well-known/litellm-ui-config`);
+  });
+
+  it("discovers the control plane under the UI prefix when no static backend is configured", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ...discoveryConfig(), server_root_path: "/services/llm" }),
+      } as Response);
+    vi.stubGlobal("fetch", mockFetch);
+    const networking = await loadFreshNetworking();
+    const { setServerRootPath } = await import("@/lib/serverRootPath");
+    setServerRootPath("/services/llm");
+    networking.switchToWorkerUrl("https://worker.example.com/worker-mount");
+
+    await networking.getUiConfig();
+
+    expect(mockFetch).toHaveBeenNthCalledWith(1, "/services/llm/ui/litellm-runtime-config.json", { cache: "no-store" });
+    expect(mockFetch).toHaveBeenNthCalledWith(2, "/services/llm/.well-known/litellm-ui-config");
+  });
 
   it("uses a normalized runtime backend URL for discovery and the management fallback", async () => {
     const mockFetch = vi
