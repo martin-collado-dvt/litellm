@@ -6,12 +6,12 @@ import { getProxyBaseUrl } from "@/components/networking";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { lensWorkspaceAvailability, type LensWorkspaceAvailability } from "@/lib/http/lensWorkspace";
 import { serverRootPath } from "@/lib/serverRootPath";
+import { lensGatewayUrl } from "./lensGatewayUrl";
 import { LensIntroduction } from "./LensIntroduction";
 
 type Workspace = { state: "checking" } | LensWorkspaceAvailability;
 
-const gatewayUrl = (path: string): string =>
-  `${getProxyBaseUrl().replace(/\/$/, "")}${serverRootPath.replace(/\/$/, "")}${path}`;
+const gatewayUrl = (path: string): string => lensGatewayUrl(getProxyBaseUrl(), serverRootPath, path);
 
 export function EmbeddedLens() {
   const { t } = useTranslation();
