@@ -1,0 +1,5 @@
+# Build context filter for litellm/ui/Dockerfile (repository root context).
+**/node_modules
+**/.next
+litellm/ui/litellm-dashboard/out
+.git
