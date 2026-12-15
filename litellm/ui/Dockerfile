@@ -8,7 +8,10 @@
 ARG UI_BUILD_IMAGE=node:24.19-alpine3.24@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43
 ARG NGINX_VERSION=1.31.10-alpine3.24-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
 
-FROM ${UI_BUILD_IMAGE} AS builder
+# The export is static HTML and JS, the same on every architecture: build it once
+# on the build platform and only run the nginx stage per target platform, so an
+# arm64 image does not pay for a Next.js build under emulation.
+FROM --platform=$BUILDPLATFORM ${UI_BUILD_IMAGE} AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1 \
     npm_config_fund=false \
